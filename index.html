@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Geotagger</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        header {
+            width: 100%;
+            max-width: 800px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        header h1 {
+            font-size: 2.5rem;
+            color: #1d4ed8;
+            margin-bottom: 10px;
+        }
+        header p {
+            font-size: 1.1rem;
+            color: #4b5563;
+        }
+        main {
+            width: 100%;
+            max-width: 800px;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+        @media (min-width: 768px) {
+            .form-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        label {
+            font-size: 0.9rem;
+            font-weight: bold;
+            margin-bottom: 5px;
+            display: block;
+        }
+        input, button {
+            width: 100%;
+            padding: 8px;
+            font-size: 1rem;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+        button {
+            background: #2563eb;
+            color: white;
+            font-weight: bold;
+            margin-top: 15px;
+            cursor: pointer;
+            border: none;
+            transition: background 0.3s, transform 0.2s;
+        }
+        button:hover {
+            background: #1d4ed8;
+            transform: scale(1.03);
+        }
+        #photoContainer {
+            display: grid;
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .generated-image {
+            width: 100%;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+            object-fit: contain;
+        }
+    </style>
+</head>
+<body>
+<header>
+    <h1>📸 Photo Geotagger</h1>
+    <p>Generate GPS-like geotag overlays on your photos.</p>
+</header>
+
+<main>
+    <div class="form-grid">
+        <div>
+            <label>Latitude:</label>
+            <input type="number" id="baseLat" value="11.207913" step="0.000001">
+        </div>
+        <div>
+            <label>Longitude:</label>
+            <input type="number" id="baseLon" value="76.962965" step="0.000001">
+        </div>
+        <div>
+            <label>Location Name:</label>
+            <input type="text" id="locationName" value="Bilichi, Tamil Nadu, India">
+        </div>
+        <div>
+            <label>Address:</label>
+            <input type="text" id="addressLine" value="Indian Bank Rd, Bilichi, Tamil Nadu 641104, India">
+        </div>
+        <div>
+            <label>Date:</label>
+            <input type="date" id="startDate" value="2025-08-24">
+        </div>
+        <div>
+            <label>Time:</label>
+            <input type="time" id="startTime" value="10:48">
+        </div>
+    </div>
+
+    <div style="margin-top: 20px;">
+        <label for="photoUpload">Upload Your Photo:</label>
+        <input type="file" id="photoUpload" accept="image/png, image/jpeg">
+    </div>
+
+    <div style="margin-top: 15px;">
+        <label for="mapUpload">Optional: Upload Custom Map</label>
+        <input type="file" id="mapUpload" accept="image/png, image/jpeg">
+    </div>
+
+    <button id="generateButton">Generate Geotag</button>
+
+    <h2>Generated Photos</h2>
+    <div id="photoContainer"></div>
+</main>
+
+<footer style="text-align:center; padding:10px; background:#111; color:white;">
+  © 2025 SUNAPANA
+</footer>
+
+<script>
+let customMapURL = null;
+
+document.getElementById('mapUpload').addEventListener('change', (event) => {
+    const file = event.target.files[0];
+    if (file) {
+        customMapURL = URL.createObjectURL(file);
+    }
+});
+
+document.getElementById('generateButton').addEventListener('click', async () => {
+    const photoInput = document.getElementById('photoUpload');
+    const container = document.getElementById('photoContainer');
+
+    if (!photoInput.files.length) return alert('Please upload a photo first.');
+
+    const file = photoInput.files[0];
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    await new Promise(r => img.onload = r);
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const mapImg = new Image();
+    mapImg.src = customMapURL || './MAP_PNG.png';
+    await new Promise(r => mapImg.onload = r);
+
+    const gpsLogo = new Image();
+    gpsLogo.src = './GPS_PNG.png';
+    await new Promise(r => gpsLogo.onload = r);
+
+    // Input values
+    const lat = parseFloat(document.getElementById('baseLat').value).toFixed(6);
+    const lon = parseFloat(document.getElementById('baseLon').value).toFixed(6);
+    const locationName = document.getElementById('locationName').value;
+    const addressLine = document.getElementById('addressLine').value;
+    const date = document.getElementById('startDate').value.split('-').reverse().join('/');
+    const time = document.getElementById('startTime').value;
+    const timestamp = `${date} ${time} AM GMT +05:30`;
+
+    // Dynamic font and line spacing
+    ctx.font = `${Math.floor(canvas.width * 0.018)}px Arial`;
+    const lineHeight = canvas.width * 0.03;
+
+    // Text lines
+    const textLines = [locationName, addressLine, `Lat ${lat}° Long ${lon}°`, timestamp];
+    const textHeight = textLines.length * lineHeight + lineHeight * 0.5;
+
+    // Overlay sizing
+    const overlayHeight = Math.max(canvas.height * 0.18, textHeight + 40);
+    const margin = canvas.width * 0.02;
+    const boxWidth = canvas.width - margin * 2;
+    const boxY = canvas.height - overlayHeight - margin;
+    const radius = overlayHeight * 0.05;
+
+    // Draw overlay background
+    ctx.beginPath();
+    ctx.moveTo(margin + radius, boxY);
+    ctx.lineTo(margin + boxWidth - radius, boxY);
+    ctx.quadraticCurveTo(margin + boxWidth, boxY, margin + boxWidth, boxY + radius);
+    ctx.lineTo(margin + boxWidth, boxY + overlayHeight - radius);
+    ctx.quadraticCurveTo(margin + boxWidth, boxY + overlayHeight, margin + boxWidth - radius, boxY + overlayHeight);
+    ctx.lineTo(margin + radius, boxY + overlayHeight);
+    ctx.quadraticCurveTo(margin, boxY + overlayHeight, margin, boxY + overlayHeight - radius);
+    ctx.lineTo(margin, boxY + radius);
+    ctx.quadraticCurveTo(margin, boxY, margin + radius, boxY);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fill();
+
+    // Map positioning
+    const mapMarginTopBottom = overlayHeight * 0.08;
+    const mapMarginLeft = overlayHeight * 0.04;
+    const mapHeight = overlayHeight - (mapMarginTopBottom * 2);
+    const mapWidth = mapHeight;
+    const mapX = margin + mapMarginLeft;
+    const mapY = boxY + mapMarginTopBottom;
+    ctx.drawImage(mapImg, mapX, mapY, mapWidth, mapHeight);
+
+    // Overlay text
+    ctx.fillStyle = 'white';
+    ctx.shadowColor = 'black';
+    ctx.shadowBlur = 4;
+    let textX = mapX + mapWidth + 20;
+    let textY = boxY + lineHeight;
+    textLines.forEach(line => {
+        ctx.fillText(line, textX, textY);
+        textY += lineHeight;
+    });
+
+    // GPS text and logo
+    const gpsText = 'GPS Camera';
+    ctx.font = `bold ${Math.floor(canvas.width * 0.02)}px Arial`;
+    ctx.fillStyle = 'white';
+    ctx.shadowBlur = 6;
+
+    const textWidth = ctx.measureText(gpsText).width;
+    const paddingRight = 20;
+    const logoSize = 50;
+    const spacing = 10;
+
+    const textXPos = canvas.width - paddingRight - textWidth;
+    const textYPos = 65;
+
+    ctx.fillText(gpsText, textXPos, textYPos);
+    ctx.drawImage(gpsLogo, textXPos - logoSize - spacing, 30, logoSize, logoSize);
+
+    // Final image
+    const outputImg = document.createElement('img');
+    outputImg.src = canvas.toDataURL('image/jpeg');
+    outputImg.className = 'generated-image';
+    container.innerHTML = '';
+    container.appendChild(outputImg);
+});
+</script>
+</body>
+</html>
